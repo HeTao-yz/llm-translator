@@ -1,7 +1,7 @@
 from mcdreforged.api.all import *
 from .proxy_other_server import *
 from .sign_and_book import *
-from .config import Config
+from .config import Config, DEFAULT_SYSTEM_PROMPT, is_legacy_system_prompt
 from .llm import *
 
 
@@ -11,14 +11,28 @@ config = None
 def on_load(server: PluginServerInterface, prev_module):
     global config
     config = server.load_config_simple(target_class=Config)
+    if is_legacy_system_prompt(config.system_prompt):
+        config.system_prompt = DEFAULT_SYSTEM_PROMPT
+        server.save_config_simple(config)
+        server.logger.info(
+            "[llm-translator] Replaced the legacy built-in system prompt with the concise one"
+        )
     send_config()
-    prefix_1 = "t [translate-message]"
-    prefix_2 = "!!tr <x> <y> <z> [xyz is sign or book location]"
-    help_message = f"使用大模型进行{config.first_language}和{config.secondary_language}互译。玩家对话，游戏内木牌和放在讲台上的书均可翻译"
-    server.register_help_message(prefix_1, help_message)
-    server.register_help_message(prefix_2, help_message)
+    server.register_help_message(
+        "t [translate-message]",
+        "用大模型翻译聊天消息 / Translate chat messages with an LLM",
+    )
+    server.register_help_message(
+        "!!tr <x> <y> <z>",
+        "翻译指定坐标处的木牌或讲台上的书 / Translate the sign or lectern book at the given coordinates",
+    )
+    server.register_help_message(
+        "!!tr",
+        "翻译视线指向的木牌或讲台上的书 / Translate the sign or lectern book you are looking at",
+    )
 
     builder = SimpleCommandBuilder()
+    builder.command("!!tr", translate_looking_at)
     builder.command("!!tr <x> <y> <z>", send_nbt)
 
     builder.arg("x", QuotableText)
